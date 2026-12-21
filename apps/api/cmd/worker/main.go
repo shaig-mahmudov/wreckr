@@ -30,11 +30,16 @@ func main() {
 	if concurrency <= 0 {
 		concurrency = 1
 	}
+	var r runner.ScenarioRunner = runner.New()
+	if cfg.RunnerEngine == "k6" {
+		r = runner.NewK6Runner()
+	}
+
 	workerHandler := worker.Handler{
 		Executor: runexec.Executor{
 			Store:     st,
 			BlobStore: blobStore,
-			Runner:    runner.New(),
+			Runner:    r,
 			Timeout:   cfg.RunTimeout,
 		},
 		Events: st,
@@ -50,20 +55,8 @@ func main() {
 		},
 	)
 
-	var r runner.ScenarioRunner = runner.New()
-	if cfg.RunnerEngine == "k6" {
-		r = runner.NewK6Runner()
-	}
-
 	mux := asynq.NewServeMux()
-	worker.Handler{
-		Executor: runexec.Executor{
-			Store:     st,
-			BlobStore: blobStore,
-			Runner:    r,
-			Timeout:   cfg.RunTimeout,
-		},
-	}.Register(mux)
+	workerHandler.Register(mux)
 
 	log.Printf("wreckr worker listening on redis %s with concurrency %d", cfg.RedisAddr, concurrency)
 	if err := server.Run(mux); err != nil {

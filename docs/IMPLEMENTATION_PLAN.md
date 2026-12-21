@@ -1,5 +1,7 @@
 # Wreckr Implementation Plan
 
+> **v1.0 Wrap-Up Note:** Phases 1–4 and core parts of Phases 5–7 are complete for v1.0. Remaining items in Phases 5–8 are preserved below strictly as architectural reference.
+
 ## Product Goal
 
 Wreckr should answer one production question:

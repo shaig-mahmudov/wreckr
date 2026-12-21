@@ -17,7 +17,7 @@ type Script struct {
 }
 
 func Compile(sc scenario.Scenario) (Script, error) {
-	sc = sc.WithEnv().Normalized()
+	sc = sc.Normalized()
 	if err := sc.Validate(); err != nil {
 		return Script{}, err
 	}

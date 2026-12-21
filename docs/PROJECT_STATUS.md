@@ -1,17 +1,19 @@
 # Wreckr Project Status
 
-Last updated: 2026-06-26
+Last updated: 2026-12-22
 
 ## Current State
 
-Wreckr is a working MVP for language-agnostic backend scenario testing. It can define black-box HTTP scenarios, run production-style traffic against a target, validate technical thresholds and business invariants, persist run history, and report failures through both an API and a dashboard.
+**Completed (v1.0).** Wreckr is a completed v1.0 reference implementation for language-agnostic backend scenario testing. It can define black-box HTTP scenarios, run production-style traffic against a target, validate technical thresholds and business invariants, persist run history and artifacts, and report failures through both an API and a Next.js operational dashboard.
 
-The current execution model has two paths:
+Active feature development is concluded; the repository is maintained as a clean, runnable v1.0 portfolio/reference project.
 
-- CLI runs execute in-process from a local scenario file.
+The execution model has two paths:
+
+- CLI runs execute in-process from a local scenario file (with environment variable expansion supported for local files only).
 - API-created runs are persisted as `queued`, enqueued to Redis with Asynq, and executed by the worker process.
 
-The Docker Compose stack is the most complete local environment. It starts the API, worker, dashboard, demo API, PostgreSQL, Redis, migrations, and Prometheus.
+The Docker Compose stack provides the complete local environment: API, worker, dashboard, demo API, PostgreSQL, Redis, migrations, MinIO object storage, and Prometheus.
 
 ## Implemented
 
@@ -56,6 +58,10 @@ The Docker Compose stack is the most complete local environment. It starts the A
 - Docker Compose stack for API, worker, dashboard, demo API, PostgreSQL, Redis, migrations, and Prometheus.
 - S3-compatible Object Storage integration for archiving massive raw JSON reports (offloading Postgres raw_report data).
 - Visual Scenario Builder UI in the Next.js dashboard to edit scenarios without writing raw JSON/YAML, keeping the advanced JSON/YAML editor as a toggle.
+- Database-aggregated `/metrics` status counts via `Store.GetRunStatusCounts` (replaces full `ListRuns()` scan).
+- Unified worker handler registration so `worker_attempt_started` events and `WRECKR_RUNNER_ENGINE` (`go`/`k6`) are wired consistently.
+- Environment variable expansion (`WithEnv()`) restricted to local CLI file loading so API inputs cannot leak server environment variables.
+- Updated Go (`1.26.5` / patched `pgx`, `go-redis`, `x/*`) and web (`next` 15.5.x, `sharp` 0.35.x) dependencies.
 
 ## Storage
 
@@ -125,16 +131,13 @@ Coverage gaps:
 
 - Dashboard target management and live timeline behavior are not covered by browser or component tests yet.
 
-## Main Gaps
+## Intentional v1.0 Scope Boundaries
 
-- Async orchestration does not yet expose retry/dead-letter dashboards.
-- Run event streaming uses SSE today; WebSocket support is not implemented.
-- OpenTelemetry tracing is not implemented yet.
-- Dashboard does not yet include artifact/log viewing, project management, richer invariant analysis, or retry/dead-letter visibility.
-- Non-HTTP protocols such as gRPC, WebSocket, NATS, Kafka, and queue replay are still planned.
-- Secrets management, redaction, quotas, audit logs, and production-target warning labels are still planned.
+The following capabilities were intentionally left out of v1.0 (designed for local/controlled test environments):
 
-## Recommended Next Milestones
-
-1. Add worker retry/dead-letter visibility to the dashboard.
-2. Add OpenTelemetry traces and richer Prometheus metrics.
+- Separate traffic shaping executors for `burst` and `spike` beyond shared parallel execution.
+- Dashboard UI for Asynq retry/dead-letter queue management and project CRUD.
+- WebSocket transport for live run events (one-way SSE covers v1.0 streaming).
+- OpenTelemetry distributed tracing across web/API/worker.
+- Multi-tenant authentication, KMS-backed secrets management, per-project quotas, audit logs, and hardened SSRF egress controls.
+- Non-HTTP protocol adapters (gRPC, WebSocket, NATS, Kafka, queue replay) and Kubernetes Job runners.

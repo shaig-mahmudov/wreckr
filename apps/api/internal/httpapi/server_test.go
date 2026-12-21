@@ -47,6 +47,114 @@ func TestScenarioCreateAndListEndpoints(t *testing.T) {
 	}
 }
 
+func TestScenarioAndRunDoNotExpandServerEnv(t *testing.T) {
+	t.Setenv("WRECKR_TEST_SECRET", "super-secret-value")
+
+	var seenHeader string
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenHeader = r.Header.Get("X-Test-Secret")
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(target.Close)
+
+	api := newAPIServer(t)
+	sc := scenario.Scenario{
+		Version:     scenario.CurrentVersion,
+		Name:        "env-isolation",
+		Description: "literal $WRECKR_TEST_SECRET",
+		Target: scenario.Target{
+			BaseURL: target.URL,
+		},
+		Traffic: scenario.Traffic{
+			Type:        scenario.TrafficLoad,
+			Concurrency: 1,
+			Iterations:  1,
+		},
+		Requests: []scenario.Request{
+			{
+				Name:   "check",
+				Method: http.MethodGet,
+				Path:   "/",
+				Headers: map[string]string{
+					"X-Test-Secret": "$WRECKR_TEST_SECRET",
+				},
+				Expect: scenario.RequestExpectation{Status: []int{http.StatusOK}},
+			},
+		},
+	}
+
+	created := postJSON[store.ScenarioRecord](t, api.URL+"/v1/scenarios", sc, http.StatusCreated)
+	if created.Scenario.Description != "literal $WRECKR_TEST_SECRET" {
+		t.Fatalf("stored description = %q, want literal placeholder", created.Scenario.Description)
+	}
+	if created.Scenario.Requests[0].Headers["X-Test-Secret"] != "$WRECKR_TEST_SECRET" {
+		t.Fatalf("stored header = %q, want literal placeholder", created.Scenario.Requests[0].Headers["X-Test-Secret"])
+	}
+
+	run := postJSON[store.RunRecord](t, api.URL+"/v1/runs", map[string]any{
+		"scenario_id": created.ID,
+		"sync":        true,
+	}, http.StatusCreated)
+	if run.Status != store.RunPassed {
+		t.Fatalf("run status = %s, want %s", run.Status, store.RunPassed)
+	}
+	if seenHeader != "$WRECKR_TEST_SECRET" {
+		t.Fatalf("outbound header = %q, want literal placeholder", seenHeader)
+	}
+}
+
+func TestMetricsEndpointReturnsRunStatusCounts(t *testing.T) {
+	target := newTargetServer(t)
+	api := newAPIServer(t)
+
+	// Run a passing scenario
+	passSC := testScenario(target.URL)
+	passSC.Setup = nil
+	passSC.Invariants = nil
+	passSC.Requests = []scenario.Request{
+		{
+			Name:   "ok",
+			Method: http.MethodGet,
+			Path:   "/work",
+			Expect: scenario.RequestExpectation{Status: []int{http.StatusOK}},
+		},
+	}
+	postJSON[store.RunRecord](t, api.URL+"/v1/runs", map[string]any{
+		"scenario": passSC,
+		"sync":     true,
+	}, http.StatusCreated)
+
+	// Run a failing scenario (expected 418, gets 200)
+	failSC := passSC
+	failSC.Requests = []scenario.Request{
+		{
+			Name:   "fail",
+			Method: http.MethodGet,
+			Path:   "/work",
+			Expect: scenario.RequestExpectation{Status: []int{http.StatusTeapot}},
+		},
+	}
+	postJSON[store.RunRecord](t, api.URL+"/v1/runs", map[string]any{
+		"scenario": failSC,
+		"sync":     true,
+	}, http.StatusCreated)
+
+	body := string(getRaw(t, api.URL+"/metrics", http.StatusOK))
+	for _, want := range []string{
+		"wreckr_api_up 1",
+		"wreckr_runs_total 2",
+		"wreckr_runs_active 0",
+		"wreckr_runs_passed_total 1",
+		"wreckr_runs_failed_total 1",
+		"wreckr_runs_errored_total 0",
+		"wreckr_runs_canceled_total 0",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("metrics body missing %q:\n%s", want, body)
+		}
+	}
+}
+
 func TestTargetCRUDEndpoints(t *testing.T) {
 	targetServer := newTargetServer(t)
 	api := newAPIServer(t)

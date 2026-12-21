@@ -84,24 +84,25 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) metrics(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-	runs := s.store.ListRuns()
-	var active, passed, failed, errored, canceled int
-	for _, run := range runs {
-		switch run.Status {
+	counts := s.store.GetRunStatusCounts()
+	var total, active, passed, failed, errored, canceled int
+	for status, count := range counts {
+		total += count
+		switch status {
 		case store.RunRunning, store.RunQueued:
-			active++
+			active += count
 		case store.RunPassed:
-			passed++
+			passed += count
 		case store.RunFailed:
-			failed++
+			failed += count
 		case store.RunErrored:
-			errored++
+			errored += count
 		case store.RunCanceled:
-			canceled++
+			canceled += count
 		}
 	}
 	fmt.Fprintf(w, "wreckr_api_up 1\n")
-	fmt.Fprintf(w, "wreckr_runs_total %d\n", len(runs))
+	fmt.Fprintf(w, "wreckr_runs_total %d\n", total)
 	fmt.Fprintf(w, "wreckr_runs_active %d\n", active)
 	fmt.Fprintf(w, "wreckr_runs_passed_total %d\n", passed)
 	fmt.Fprintf(w, "wreckr_runs_failed_total %d\n", failed)
@@ -196,7 +197,7 @@ func (s *Server) createScenario(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	sc = sc.WithEnv().Normalized()
+	sc = sc.Normalized()
 	if err := sc.Validate(); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -266,7 +267,7 @@ func (s *Server) updateScenario(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	sc = sc.WithEnv().Normalized()
+	sc = sc.Normalized()
 	if err := sc.Validate(); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -338,7 +339,7 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	sc = sc.WithEnv().Normalized()
+	sc = sc.Normalized()
 	if err := sc.Validate(); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return

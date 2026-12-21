@@ -1,37 +1,42 @@
 # Wreckr
 
+> **Status: v1.0 — Completed reference implementation & portfolio project.** Active feature development is wrapped up.
+
 **Break your backend before production does.**
 
-Wreckr is a production scenario testing tool for backend systems. It simulates real-world failure scenarios like load spikes, race conditions, duplicate transactions, broken idempotency, retry storms, weak rate limiting, queue backlogs, and slow dependencies.
+Wreckr is a production scenario testing tool for backend systems. It simulates real-world failure scenarios like load spikes, race conditions, duplicate transactions, broken idempotency, retry storms, and weak rate limiting from the outside.
 
-Unlike unit tests, Wreckr tests a system from the outside under production-like pressure. The tested backend can be written in Go, C#, Java, Node.js, Python, or any other stack.
+Unlike unit tests, Wreckr tests a system over HTTP under production-like pressure. The tested backend can be written in Go, C#, Java, Node.js, Python, or any other stack.
 
-## Current MVP
+## v1.0 Feature Highlights
 
-This repository now contains a working MVP control plane and runner:
+This repository contains a complete v1.0 control plane, runner engine, CLI, and operational dashboard:
 
-- Go scenario engine
-- black-box HTTP runner
-- load, burst, spike, race, and retry-storm traffic modes
-- optional request-rate pacing with `traffic.rate_per_second`
-- response and probe-based business invariants
-- latency/error/status reports
-- HTTP API for scenarios, scenario versions, runs, reports, event timelines, live event streams, and run cancellation
-- target management for defining reusable backend environments
-- pluggable storage with memory and PostgreSQL implementations
-- immutable scenario versions linked to historical runs and reports
-- persistent run event timelines for lifecycle, request, assertion, threshold, and invariant events
-- run guardrails for concurrency, request rate, duration, request body size, and target allowlists
-- Redis + Asynq background worker orchestration for API-created runs
-- PostgreSQL migrations for the persistent control-plane schema
-- CLI runner
-- intentionally vulnerable demo API
-- Next.js dashboard with API connectivity, sample scenario editing, target selection/management, run list, live event timeline, failures, report metrics, and raw JSON view
-- GitHub Actions CI for backend, frontend, and Docker Compose validation
-- Docker Compose scaffold for API, demo target, Postgres, Redis, Prometheus, and web
-- k6 script compiler for generating inspectable k6 HTTP scripts from Wreckr scenarios
+- Go scenario engine and black-box HTTP runner
+- Traffic modes:
+  - `race` — barrier-synchronized goroutines for detecting race conditions and broken idempotency
+  - `retry_storm` — repeated attempt loops with configurable backoff
+  - `load`, `burst`, and `spike` — concurrent iteration execution (currently share the same parallel executor)
+- Optional request-rate pacing with `traffic.rate_per_second`
+- Response and probe-based business invariants (`response_count`, `http_probe` with JSON path assertions)
+- Latency/error/status reports and threshold checks (`max_error_rate`, `p95_ms`)
+- HTTP API for scenarios, immutable scenario versions, targets, runs, reports, event timelines, live SSE event streams, run cancellation, and DB-aggregated Prometheus `/metrics`
+- Target management for defining reusable backend environments
+- Pluggable storage behind one interface (in-memory and PostgreSQL with SQL migrations)
+- S3-compatible object storage (MinIO in Docker Compose) for offloading run report JSON artifacts
+- Redis + Asynq background worker orchestration with durable cancellation and retry/dead-letter timeline events
+- Run guardrails for concurrency, request rate, duration, request body size, and target allowlists
+- k6 script compiler **and** optional `K6Runner` execution engine (`WRECKR_RUNNER_ENGINE=k6`)
+- CLI runner for standalone local scenario execution (supports env var expansion in local files only)
+- Intentionally vulnerable demo API for reproducing checkout idempotency races and login bursts
+- Next.js 15 dashboard with visual scenario builder (alongside JSON/YAML editors), target management, run console, live SSE event timeline, failure/report metrics, and raw JSON view
+- GitHub Actions CI for backend tests/vet, frontend build, and Docker Compose config validation
+- Full local Docker Compose stack (API, worker, demo target, Postgres, migrations, Redis, MinIO, Prometheus, web)
+- 13 Architecture Decision Records (ADRs) documenting key design choices
 
-The CLI still runs scenarios in-process for local files. API-created runs are enqueued to Redis and executed by the worker. k6 script generation is available as an artifact-oriented compiler; k6 execution, object storage, and Kubernetes jobs remain planned as later orchestration layers around this core.
+### Scope & Security Note
+
+Wreckr v1.0 is designed for **local and controlled test environments**. Multi-tenant authentication, KMS-backed secrets management, audit logs, production-grade SSRF hardening (beyond URL/host allowlists and literal metadata blocking), and non-HTTP protocol adapters (gRPC, Kafka, NATS, etc.) are intentionally out of scope for v1.0.
 
 ## Quick Start
 
@@ -182,7 +187,7 @@ Redis + Asynq
         |
 Runner worker ------- Object storage
         |
-Docker/k6 today, Kubernetes Jobs later
+k6 runner/compiler (local/Docker today; Kubernetes Jobs out of scope for v1.0)
         |
 Target backend
 ```

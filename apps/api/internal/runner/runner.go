@@ -45,7 +45,7 @@ func (r *Runner) Run(ctx context.Context, sc scenario.Scenario) (report.Report, 
 }
 
 func (r *Runner) RunWithOptions(ctx context.Context, sc scenario.Scenario, opts RunOptions) (report.Report, error) {
-	sc = sc.WithEnv().Normalized()
+	sc = sc.Normalized()
 	if err := sc.Validate(); err != nil {
 		return report.Report{}, err
 	}
